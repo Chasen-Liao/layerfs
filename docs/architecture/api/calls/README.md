@@ -93,7 +93,10 @@ inputs, an optional Commit last. A shell option is the name with `-` for `_`.
                                             (fork's from defaults to <ns>.main)
                 workspace.mount         --> only "main", as <ns>.main; never
                                             with force
-                workspace.exec          --> cd '.<folder>' && <command>
+                workspace.exec          --> cwd is the folder, or a cwd
+                                            inside it; omitted cwd is the
+                                            folder; a cwd outside it is
+                                            out of scope: path
                 workspace commit/unmount/status/changes/cancel
                                         --> unchanged
                 anything else (branch.remove, workspace.list,
@@ -118,8 +121,8 @@ A reference that is a 66-character lowercase hex id stays as given (a Commit
 or Layer id); any other value is a Branch name composed as `<ns>.<name>`, and
 a name that cannot be composed, or a scope without `branch`, is
 `out of scope: branch`. A scope guards call arguments, not processes:
-`workspace.exec` under a scope is a `cd` prefix, and the command can reach
-anywhere in the mounted tree.
+`workspace.exec` under a scope starts in the folder (or in a `cwd` inside
+it), and the command can still reach anywhere in the mounted tree.
 
 ### The call log
 
@@ -259,6 +262,7 @@ is empty (`calls`, `old_names`, `not_built` and `spec_sync`); the test's
 | --- | --- | --- | --- |
 | [`table.rs`](../../../../api/crates/layerfs-api/tests/calls/table.rs) | `cargo +1.85.1 test --locked -p layerfs-api --test calls table` | any Unix host, temporary folders | nonempty families and unique call names; unknown calls and arguments refused before any effect; each family reached; JSON round trips; sizes and keys; a relative home refused; one source file per call |
 | [`allowed.rs`](../../../../api/crates/layerfs-api/tests/scope/allowed.rs) | `cargo +1.85.1 test --locked -p layerfs-api --test scope allowed` | any Unix host | a scope names its project, refuses every call it does not cover, needs a Workspace of its project on a Branch of its namespace, and a scoped `branch.list` reads every page |
+| [`exec.rs`](../../../../api/crates/layerfs-api/tests/scope/exec.rs) | `cargo +1.85.1 test --locked -p layerfs-api --test scope exec` | any Unix host | a scoped `workspace.exec` starts in the folder or in a `cwd` inside it, leaves the command unchanged, and refuses a `cwd` outside the folder or with `.` or `..` |
 | [`references.rs`](../../../../api/crates/layerfs-api/tests/scope/references.rs) | `cargo +1.85.1 test --locked -p layerfs-api --test scope references` | any Unix host | fork and publish references outside the namespace refused before any effect; the JSON form refuses the same |
 | [`log.rs`](../../../../api/crates/layerfs-api/tests/calls/log.rs) | `cargo +1.85.1 test --locked -p layerfs-api --test calls log` | any Unix host | one line per call, rendering and redaction, `home.log` and `home.clear_log` |
 | [`contract.rs`](../../../../api/crates/layerfs-api/tests/calls/contract.rs) | `cargo +1.85.1 test --locked -p layerfs-api --test calls contract` | any Unix host; reads `core/docs/issues/call-surface-2-0/calls.json` | every specified call built as its row, nothing pending; every row's long example shapes to its long and short keys; codes, fold, states and the progress event; calls against a real home |

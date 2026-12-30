@@ -51,9 +51,10 @@ Sandbox holds at most 16 Workspaces
 ([`serve.rs`](../../../../control/crates/layerfs-sandbox/src/lifecycle/serve.rs)).
 Under a folder scope, `mount` takes only `main`, mounted as the Branch
 `<namespace>.main`, and no `force` (`out of scope: force`): it would close
-Workspaces outside the scope; `exec` starts the command in the scope's folder (a
-prefix, not confinement); `list` and `doctor` are outside every scope and are
-refused `out of scope: workspace.list` or `out of scope: workspace.doctor`; and
+Workspaces outside the scope; `exec` starts in the scope's folder, or in a
+`cwd` inside it (the command can still `cd` anywhere); `list` and `doctor`
+are outside every scope and are refused `out of scope: workspace.list` or
+`out of scope: workspace.doctor`; and
 every other call needs a Workspace of the scope's project, mounted on a Branch
 `<namespace>.<name>` when the scope has a Branch namespace, else it is refused
 `out of scope: workspace`
@@ -391,7 +392,7 @@ Node    await layerfs.workspace.exec(workspace, command, { cwd, env, stdin, on_p
 | --- | --- | --- |
 | `workspace` | text | the handle `<sandbox>:<name>` that `workspace mount` answers |
 | `command` | text | one bash command line |
-| `cwd` option | text | the folder the command starts in, as a path from the Workspace's root; default: the root |
+| `cwd` option | text | the folder the command starts in, as a path from the Workspace's root; default: the root. Under a folder scope the default is the scope folder, and a given `cwd` must lie inside it (`out of scope: path`) |
 | `env` option | json | one environment variable for the command, `K=V`; repeat the option for more (Node: one object of names to text) |
 | `stdin` option | content | the command's stdin: in the shell, this process's stdin read whole; in Node, text or bytes |
 | `on_progress` option | function |  |
@@ -439,7 +440,9 @@ a `detached` record stays active while its descendants run
 ([`record/exec.rs`](../../../../control/crates/layerfs-sandbox/src/record/exec.rs)).
 There is no timeout, no implicit Commit and no automatic unmount.
 
-`--cwd` is a folder of the Workspace as a path from its root; `--env K=V`
+`--cwd` is a folder of the Workspace as a path from its root; under a folder
+scope an omitted `--cwd` starts in that folder, and a `--cwd` outside it is
+`out of scope: path`. `--env K=V`
 repeats (Node passes one object of names to text). In a Linux (namespaces)
 Sandbox the command starts from its image's configured environment
 (`Config.Env`, as `docker run` gives it), with `HOME` the Sandbox's
@@ -458,6 +461,7 @@ on stdout.
 
 | Refusal | When | Next |
 | --- | --- | --- |
+| `InvalidInput` | a bad `cwd` or `env`; under a folder scope, a `cwd` outside the folder (`out of scope: path`) | |
 | `Unknown` | the reply was lost: the command may have started and may still run; it is never run again | `exec` names it; `fix`: `layerfs workspace cancel <workspace> --exec <exec>` |
 | `Failed` | the runtime could not run the command, or spooling failed | |
 

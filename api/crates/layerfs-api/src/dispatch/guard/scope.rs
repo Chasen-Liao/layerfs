@@ -188,6 +188,45 @@ impl Scope {
         }
     }
 
+    /// The Workspace-root folder a scoped `workspace.exec` starts in.
+    /// Omitted `cwd` is the scope folder; a given `cwd` is a path from the
+    /// Workspace root and must stay inside the folder. `.` and `..` stay
+    /// refused, as they are without a scope.
+    fn exec_cwd(&self, cwd: Option<&str>) -> Result<Option<String>, SdkRefusal> {
+        let path = match cwd {
+            None => self.folder.clone(),
+            Some(cwd) => {
+                let inside = cwd.trim_start_matches('/').trim_end_matches('/');
+                if cwd.contains('\0')
+                    || (!inside.is_empty()
+                        && inside
+                            .split('/')
+                            .any(|part| matches!(part, "" | "." | "..")))
+                {
+                    return Err(refused(
+                        "InvalidInput",
+                        format!(
+                            "cwd is a folder of the Workspace as a path from its root, not {cwd:?}"
+                        ),
+                    ));
+                }
+                if inside.is_empty() {
+                    "/".to_owned()
+                } else {
+                    format!("/{inside}")
+                }
+            }
+        };
+        if !self.inside(&path) {
+            return Err(out("path"));
+        }
+        if path == "/" {
+            Ok(None)
+        } else {
+            Ok(Some(path))
+        }
+    }
+
     /// A search cursor can restore a primary path and additional paths.
     fn check_search_cursor(&self, call: &Call, args: &SdkValue) -> Result<bool, SdkRefusal> {
         let Some(cursor) = args.get_text("cursor") else {
@@ -350,10 +389,17 @@ impl Scope {
                 set(&mut args, "branch", self.compose("main")?);
             }
             Rule::WorkspaceExec => {
-                // the command starts in the scope's folder of the Workspace
-                let command = args.get_text("command").unwrap_or("").to_owned();
-                let folder = format!(".{}", self.folder).replace('\'', "'\\''");
-                set(&mut args, "command", format!("cd '{folder}' && {command}"));
+                // the command starts in the scope's folder, or in a cwd
+                // inside it; bash's own working directory is that folder,
+                // so a relative `cd` of the folder is not prepended
+                match self.exec_cwd(args.get_text("cwd"))? {
+                    Some(cwd) => set(&mut args, "cwd", cwd),
+                    None => {
+                        if let SdkValue::Map(fields) = &mut args {
+                            fields.retain(|(name, _)| name != "cwd");
+                        }
+                    }
+                }
                 args = self.bind(args);
             }
             Rule::Workspace => args = self.bind(args),
